@@ -194,7 +194,7 @@ def handle(c, msg, toolset=None, hint=None):
         try:
             out = toolset[name][2](c, params.get("arguments") or {})
             return {"content": [{"type": "text", "text": json.dumps(out, default=str)}]}
-        except (db.NotFound, db.Invalid, db.Forbidden, KeyError) as e:
+        except (db.NotFound, db.Invalid, db.Forbidden, KeyError, ValueError, TypeError) as e:
             return {"content": [{"type": "text", "text": f"error: {e}"}], "isError": True}
     if method == "ping":
         return {}
@@ -209,12 +209,21 @@ def main():
     for line in sys.stdin:
         if not line.strip():
             continue
-        msg = json.loads(line)
+        try:
+            msg = json.loads(line)
+            if not isinstance(msg, dict):
+                raise ValueError
+        except ValueError:
+            sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}) + "\n")
+            sys.stdout.flush()
+            continue
         try:
             result = handle(c, msg)
             reply = {"jsonrpc": "2.0", "id": msg.get("id"), "result": result}
         except LookupError as e:
             reply = {"jsonrpc": "2.0", "id": msg.get("id"), "error": {"code": -32601, "message": f"method not found: {e}"}}
+        except Exception as e:  # one bad request must not end the session's tracker tools
+            reply = {"jsonrpc": "2.0", "id": msg.get("id"), "error": {"code": -32603, "message": f"internal error: {type(e).__name__}"}}
         if msg.get("id") is not None:
             sys.stdout.write(json.dumps(reply) + "\n")
             sys.stdout.flush()

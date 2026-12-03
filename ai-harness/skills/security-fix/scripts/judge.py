@@ -28,7 +28,10 @@ ASSERTISH = re.compile(r"\b(assert|expect|equal|deepEqual|strictEqual|ok\(|throw
 HARNESS_FAIL = re.compile(
     r"Cannot find module|ERR_MODULE_NOT_FOUND|SyntaxError|error TS\d+|is not exported|"
     r"ReferenceError: \w+ is not defined|TypeError: [\w.$]+ is not a (function|constructor)|"
-    r"command not found|No such file or directory|EADDRINUSE")
+    r"command not found|No such file or directory|EADDRINUSE|"
+    # Python, Go and Rust: the code under test is missing or does not build
+    r"ImportError|ModuleNotFoundError|IndentationError|NameError: name '\w+' is not defined|"
+    r"AttributeError: module '[\w.]+' has no attribute|\bundefined: \w+|error\[E\d+\]|could not compile")
 HARNESS_EXITS = {124, 126, 127}
 
 

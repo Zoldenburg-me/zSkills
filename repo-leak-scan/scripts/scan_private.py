@@ -37,6 +37,8 @@ EXAMPLE_IBANS = {"DE89370400440532013000", "GB82WEST12345698765432", "GB29NWBK60
                  "AT611904300234573201", "CH9300762011623852957", "ES9121000418450200051332"}
 IBAN_RE = re.compile(r"\b([A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,32})")
 
+URL_CRED_RE = re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]*://[^\s:/@]+:([^\s:/@]+)@")
+URL_CRED_PLACEHOLDER = re.compile(r"[$<{%[]|(pass(word)?|secret|changeme|pw|pwd|x+|\*+|\.+)$", re.I)
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 WEBMAIL = {"gmail.com", "googlemail.com", "yahoo.com", "yahoo.de", "hotmail.com", "hotmail.de",
            "outlook.com", "outlook.de", "live.com", "icloud.com", "me.com", "mac.com", "gmx.de",
@@ -193,7 +195,15 @@ def scan_text(F, text, where):
             ex = iban in EXAMPLE_IBANS
             F.add("iban", "low" if ex else "high", iban, where, text.strip(),
                   "published example IBAN" if ex else "valid checksum")
+    creds = []  # user:password@host in a URL: the password is the leak, not an email address
+    for m in URL_CRED_RE.finditer(text):
+        creds.append(m.span())
+        ph = URL_CRED_PLACEHOLDER.match(m.group(1))
+        F.add("url-credential", "low" if ph else "high", m.group(1), where, text.strip(),
+              "placeholder password in a URL" if ph else "password in a connection URL")
     for m in EMAIL_RE.finditer(text):
+        if any(s <= m.start() < e for s, e in creds):
+            continue
         e = m.group(0).rstrip(".")
         local, _, dom = e.partition("@")
         dom_l = dom.lower()

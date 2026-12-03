@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dump every PR's title/body, PR+issue conversation comments and review comments
+"""Dump every PR's and issue's title/body, PR+issue conversation comments and review comments
 of a GitHub repo into one text file per item, so the secret and private-info
 scanners can read them like files.
 
@@ -47,6 +47,11 @@ def main():
               f"PR #{p['number']} {p['html_url']}\nauthor: {p['user']['login']}\ntitle: {p['title']}",
               p.get("body"))
     pr_numbers = {p["number"] for p in pulls}
+    for i in get_all(f"/repos/{repo}/issues?state=all"):
+        if "pull_request" not in i:  # the issues endpoint lists PRs too; their bodies are written above
+            write(out_dir, f"issue-{i['number']}-body.txt",
+                  f"ISSUE #{i['number']} {i['html_url']}\nauthor: {i['user']['login']}\ntitle: {i['title']}",
+                  i.get("body"))
     # conversation comments on PRs and issues (issues can leak too; kept, labelled)
     for c in get_all(f"/repos/{repo}/issues/comments"):
         n = int(c["issue_url"].rsplit("/", 1)[1])
@@ -59,7 +64,7 @@ def main():
         write(out_dir, f"pr-{n}-review-{c['id']}.txt",
               f"PR #{n} review comment {c['html_url']}\nauthor: {c['user']['login']}\nfile: {c.get('path')}",
               c.get("body"))
-    print(f"{len(pulls)} PRs, {len(os.listdir(out_dir))} text items -> {out_dir}")
+    print(f"{len(pulls)} PRs, {len(os.listdir(out_dir))} text items (incl. issues) -> {out_dir}")
 
 
 if __name__ == "__main__":

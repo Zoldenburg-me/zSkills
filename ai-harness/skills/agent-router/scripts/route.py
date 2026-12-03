@@ -83,7 +83,7 @@ def build_catalog(listing_path):
     # 1. The session's own agent listing: authoritative for what Agent(subagent_type=...) accepts now.
     if listing_path:
         for line in (sys.stdin if listing_path == "-" else open(listing_path, encoding="utf-8")):
-            m = re.match(r"^\s*-\s*([\w:.\-/]+)\s*(?::\s*(.*))?$", line.rstrip())
+            m = re.match(r"^\s*-\s*([\w:.\-/]+)(?:\s*\([^)]*\))?\s*(?::\s*(.*))?$", line.rstrip())  # "- name (alias): desc" too
             if m:
                 n = m.group(1)
                 desc = re.sub(r"\s*\(Tools:.*?\)\s*$", "", (m.group(2) or "").strip())

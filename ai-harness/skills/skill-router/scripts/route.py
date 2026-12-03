@@ -100,7 +100,7 @@ def build_catalog(listing_path):
     # 1. What the agent's own skill listing says is invokable right now (authoritative).
     if listing_path:
         for line in (sys.stdin if listing_path == "-" else open(listing_path, encoding="utf-8")):
-            m = re.match(r"^\s*-\s*([\w:.\-/]+)\s*(?::\s*(.*))?$", line.rstrip())
+            m = re.match(r"^\s*-\s*([\w:.\-/]+)(?:\s*\([^)]*\))?\s*(?::\s*(.*))?$", line.rstrip())  # "- name (alias): desc" too
             if m:
                 add(cat, m.group(1), (m.group(2) or "").strip(), "loaded", f"Skill({m.group(1)})")
     # 2. Installed user skills, commands and plugin skills (fill in full descriptions).
@@ -158,8 +158,6 @@ def repo_context(task):
     return {
         "task": task,
         "repo": {
-            "name": os.path.basename(sh("git", "rev-parse", "--show-toplevel").strip()) or os.path.basename(os.getcwd()),
-            "branch": sh("git", "branch", "--show-current").strip(),
             "file_types": dict(exts.most_common(10)),
             "dependencies": dep_names(),
             "markers": markers,
