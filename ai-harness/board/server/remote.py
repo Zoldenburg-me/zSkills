@@ -10,25 +10,34 @@ from urllib.parse import quote, urlencode
 from db import AGENT_STATUSES, HOST_FIELDS, PRIORITIES, PROJECT_STATUSES, TASK_STATUSES, Forbidden, Invalid, NotFound  # noqa: F401
 
 URL = os.environ.get("AGENT_DASH_URL", "").rstrip("/")
-TOKEN = os.environ.get("AGENT_DASH_TOKEN", "")
+TOKEN = os.environ.get("AGENT_DASH_TOKEN", "").strip()  # a pasted newline would put the token in an error message
 DB_PATH = None
 
 
 def _call(method, path, body=None, query=None, agent=None):
     if query:
         path += "?" + urlencode({k: v for k, v in query.items() if v is not None})
-    req = urllib.request.Request(URL + path, method=method, data=json.dumps(body or {}).encode() if body is not None else None)
-    req.add_header("Content-Type", "application/json")
-    if TOKEN:
-        req.add_header("Authorization", f"Bearer {TOKEN}")
-    if agent:
-        req.add_header("X-Agent", str(agent))
     try:
+        req = urllib.request.Request(URL + path, method=method, data=json.dumps(body or {}).encode() if body is not None else None)
+        req.add_header("Content-Type", "application/json")
+        if TOKEN:
+            req.add_header("Authorization", f"Bearer {TOKEN}")
+        if agent:
+            req.add_header("X-Agent", str(agent))
         with urllib.request.urlopen(req, timeout=30) as r:
             return json.loads(r.read() or b"null")
     except urllib.error.HTTPError as e:
-        msg = json.loads(e.read() or b"{}").get("error", e.reason) if e.code != 401 else "unauthorized: set AGENT_DASH_TOKEN"
+        try:
+            msg = json.loads(e.read() or b"{}").get("error", e.reason)
+        except (ValueError, AttributeError, OSError):  # a proxy's HTML error page
+            msg = f"board answered HTTP {e.code} {e.reason}"
+        if e.code == 401:
+            msg = "unauthorized: set AGENT_DASH_TOKEN"
         raise {404: NotFound, 403: Forbidden}.get(e.code, Invalid)(msg)
+    except ValueError:  # never quote it: http.client's message can hold the Authorization header
+        raise Invalid("board reply is not JSON, or the board URL or token is malformed") from None
+    except OSError as e:  # URLError, timeouts, refused connections
+        raise Invalid(f"board unreachable: {getattr(e, 'reason', None) or type(e).__name__}") from None
 
 
 def _q(ref):

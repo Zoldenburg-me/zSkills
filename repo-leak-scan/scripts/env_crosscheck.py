@@ -32,7 +32,11 @@ def parse(path):
             continue
         k, v = line.split("=", 1)
         k = k.replace("export ", "").strip()
-        v = v.strip().strip('"').strip("'")
+        v = v.strip()
+        if v and v[0] in "\"'" and v[0] in v[1:]:
+            v = v[1:v.index(v[0], 1)]  # quoted: the value ends at the closing quote
+        else:
+            v = re.split(r"\s+#", v, 1)[0]  # unquoted: drop an inline comment
         yield k, v
 
 

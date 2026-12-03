@@ -41,7 +41,12 @@ def mask(s, keep_start=4, keep_end=2):
 TOKEN_RE = re.compile(r"(?=[\w+=-]*[a-z])(?=[\w+=-]*[A-Z])(?=[\w+=-]*\d)[\w+=-]{20,}|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b")
 
 
+URL_CRED_RE = re.compile(r"(://[^\s:/@]+:)([^\s:/@]+)(@)")
+
+
 def mask_tokens(text):
+    """Mask token-shaped runs and URL passwords in free text before it leaves the machine."""
+    text = URL_CRED_RE.sub(r"\1…\3", text)
     return TOKEN_RE.sub(lambda m: mask(m.group()), text)
 
 
@@ -136,7 +141,7 @@ def merge(workdir):
             f = os.path.basename(f) if "/pr-text/" in f else f
             commit = (d.get("Commit") or "")[:12]
             put(dict(_key=("secret", f, d.get("Secret", "")), commits=[commit] if commit else [], kind="secret", detectors=["gitleaks:" + d.get("RuleID", "?")],
-                     value=d.get("Secret", ""), file=f,  # masked by sanitize-gitleaks commit=commit, line=d.get("StartLine"),
+                     value=d.get("Secret", ""), file=f, commit=commit, line=d.get("StartLine"),  # Secret masked by sanitize-gitleaks
                      author=d.get("Email", ""), date=(d.get("Date") or "")[:10], verified=None,
                      verify_note="not checked (no trufflehog detector)",
                      snippet=(d.get("Match") or "")[:200], source="pr-text" if "-pr." in path else "diff"))
@@ -162,8 +167,8 @@ def merge(workdir):
                 continue
             w = d["first"]
             val = d["value"]
-            shown = mask(val, 4, 4) if d["kind"] in ("iban", "eth-private-key", "mnemonic", "prefilled-password") else val
-            snip = d["snippet"].replace(val, shown) if shown != val else d["snippet"]
+            shown = mask(val, 4, 4) if d["kind"] in ("iban", "eth-private-key", "mnemonic", "prefilled-password", "url-credential") else val
+            snip = mask_tokens(d["snippet"].replace(val, shown) if shown != val else d["snippet"])
             put(dict(_key=(d["kind"], val, w.get("file") or w.get("source")), kind=d["kind"],
                      all_commits=d.get("all_commits") or d.get("commits"), detectors=["regex"], value=shown, file=w.get("file", ""), commit=w.get("commit", ""),
                      source=w.get("source"), regex_severity=d["severity"], note=d.get("note", ""),
@@ -221,7 +226,7 @@ def evidence_for(c, repo):
     if c["kind"] == "disclosure":
         ev["text"] = mask_tokens(c["snippet"])   # masked at merge too; older candidates.jsonl files were not
     else:
-        ev.update(value=c.get("value"), line=c.get("snippet"), note=c.get("note") or c.get("verify_note"),
+        ev.update(value=c.get("value"), line=mask_tokens(c.get("snippet") or ""), note=c.get("note") or c.get("verify_note"),
                   still_in_current_tree=c.get("in_head"), occurrences=c.get("occurrences"))
     return {k: v for k, v in ev.items() if v not in (None, "", [])}
 

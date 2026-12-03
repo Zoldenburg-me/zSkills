@@ -15,7 +15,7 @@ findings this commit cannot fix. This checks only the lines being added now:
                                            when it is a hostname or webmail)
   - Claude session links (claude.ai/code/session_…, /chat/, /share/)
 
-Blocks on: any gitleaks hit, any high-severity private finding (incl. Claude
+Blocks on: gitleaks not installed (LEAKSCAN_NO_GITLEAKS=1 skips it), any gitleaks hit, any high-severity private finding (incl. Claude
 session links), any home-dir path, any local .env value, a guessed, hostname
 or webmail commit identity. Warns (does not block) on other emails, phones and
 non-noreply identities. Values are printed masked. Allowlist:
@@ -64,9 +64,13 @@ def staged_added_lines(repo, rng=None):
 def run_gitleaks(repo, rng=None):
     exe = os.path.join(BIN, "gitleaks")
     if not os.access(exe, os.X_OK):
-        print("leak-scan: gitleaks not installed, secret rules NOT checked "
-              "(scripts/install-tools.sh in the repo-leak-scan skill)", file=sys.stderr)
-        return 0
+        if os.environ.get("LEAKSCAN_NO_GITLEAKS") == "1":
+            print("leak-scan: warn  gitleaks not installed, secret rules skipped (LEAKSCAN_NO_GITLEAKS=1)", file=sys.stderr)
+            return 0
+        print("leak-scan: BLOCK gitleaks not installed, so secret rules cannot run. Install it with "
+              "scripts/install-tools.sh in the repo-leak-scan skill, or set LEAKSCAN_NO_GITLEAKS=1 "
+              "to commit without secret rules.", file=sys.stderr)
+        return 1
     scope = ["--log-opts", rng.replace("...", "..")] if rng else ["--pre-commit", "--staged"]
     r = subprocess.run([exe, "git", repo, *scope, "--redact", "--no-banner", "-v",
                         "--log-level", "warn", "--exit-code", "1"])
@@ -119,12 +123,12 @@ def check_identity(repo):
 
 
 def message_lines(text):
-    """Commit message lines as git will store them (comments and scissors part dropped)."""
+    """Commit message lines up to the scissors line. '#' lines are scanned too: git keeps
+    them with `commit -m` and with cleanup modes other than strip."""
     for line in text.splitlines():
         if line.startswith("# ------------------------ >8"):
             break
-        if not line.startswith("#"):
-            yield line
+        yield line
 
 
 def range_commits(repo, rng):

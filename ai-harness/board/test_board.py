@@ -157,4 +157,23 @@ with tempfile.TemporaryDirectory() as tmp:
                              input="piped-token\n", capture_output=True, text=True)
         assert out.returncode != 0 and "yourself in a terminal" in out.stderr, out
         assert "piped-token" not in out.stdout + out.stderr
+# One unreachable board, bad id or bad input line must not end the MCP server, and the token stays out of output.
+with tempfile.TemporaryDirectory() as tmp:
+    env = {**os.environ, "AGENT_DASH_URL": "http://127.0.0.1:1", "AGENT_DASH_TOKEN": "tk_SECRETVALUE\n",
+           "AGENT_NAME": "t", "AGENT_TRACKER_NAMES": os.path.join(tmp, "names.json")}
+    calls = ["not json",
+             json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                         "params": {"name": "tracker_list_tasks", "arguments": {}}}),
+             json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                         "params": {"name": "tracker_get_task", "arguments": {"task_id": "#12"}}}),
+             json.dumps({"jsonrpc": "2.0", "id": 3, "method": "ping"})]
+    out = subprocess.run([sys.executable, "-I", os.path.join(here, "server", "mcp_server.py")], env=env, cwd=tmp,
+                         input="\n".join(calls) + "\n", capture_output=True, text=True, timeout=60)
+    replies = [json.loads(l) for l in out.stdout.splitlines()]
+    assert out.returncode == 0 and len(replies) == 4, out
+    assert replies[0]["error"]["code"] == -32700
+    assert replies[1]["result"]["isError"] and "unreachable" in replies[1]["result"]["content"][0]["text"], replies[1]
+    assert replies[2]["result"]["isError"], replies[2]
+    assert replies[3] == {"jsonrpc": "2.0", "id": 3, "result": {}}
+    assert "SECRETVALUE" not in out.stdout + out.stderr
 print("board self-check ok")

@@ -195,9 +195,13 @@ def merged(repo, base, row):
             return sha
     # squash/rebase merges: the base log names the branch or the fingerprint
     for needle in filter(None, [branch_of(row["Branch / PR"]), row["Fingerprint"]]):
-        hit = git(repo, "log", base, "-n1", "--format=%h", "--fixed-strings", "--grep", needle).stdout.strip()
-        if hit:
-            return hit
+        # whole name only: `x/fix-sql` must not match a merge of `x/fix-sql-injection`
+        whole = re.compile(rf"(?<![\w/.-]){re.escape(needle)}(?![\w/-]|\.\w)")
+        log = git(repo, "log", base, "--format=%h%x1f%B%x1e", "--fixed-strings", "--grep", needle).stdout
+        for rec in log.split("\x1e"):
+            sha, _, body = rec.strip().partition("\x1f")
+            if sha and whole.search(body):
+                return sha
     return None
 
 
